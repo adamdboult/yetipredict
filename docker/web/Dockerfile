@@ -17,9 +17,9 @@ RUN ./vendor/npm/pnpm_bin/bin/pnpm install --offline --frozen-lockfile --prod --
 #RUN node -e "console.log(require.resolve('bcrypt/package.json')); console.log(require('bcrypt/package.json').scripts)"
 #RUN node -e "require('bcrypt'); console.log('bcrypt loaded OK')"
 
-COPY . .
+COPY --chown=1000:1000 . .
 
 RUN make
 
-CMD [ "node", "server.js", "80", "yetipredict-mongo", "27017" ]
+CMD [ "node", "server.js", "8080", "yetipredict-mongo", "27017" ]
 
