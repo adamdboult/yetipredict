@@ -414,7 +414,7 @@ state.drawGraph = function () {
         .text(name);
 
       svg
-        .selectAll("circle" + name)
+        .selectAll(null)
         .data(data)
         .enter()
         .append("circle")
@@ -466,7 +466,7 @@ state.drawGraph = function () {
     textX = new Date(data[data.length - 1][1]);
     textY = data[data.length - 1][0];
     svg
-      .selectAll("circle" + name)
+      .selectAll(null)
       .data(data)
       .enter()
       .append("circle")

@@ -1,7 +1,6 @@
 {
   "dependencies": {
     "bcrypt": "^5.1.1",
-    "bootstrap": "^5.3.9",
     "connect-flash": "^0.1.1",
     "d3": "^7.9.2",
     "dotenv": "^16.6.1",
@@ -9,7 +8,6 @@
     "express-rate-limit": "^8.7.6",
     "express-session": "^1.19.0",
     "mailcomposer": "^4.0.2",
-    "mathjax": "^3.2.2",
     "mongoose": "^8.24.15",
     "passport": "^0.6.0",
     "passport-local": "^1.0.0",

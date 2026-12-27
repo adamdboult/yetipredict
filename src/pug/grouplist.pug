@@ -1,15 +1,6 @@
 extends templates/predictHeader.pug
 
 block predictContent
-	//script(src="/js/group.js")
-	script.
-		var localData = !{JSON.stringify(group)};
-	script.
-		var verbose = !{JSON.stringify(verbose)};
-	script.
-		var localArra = !{JSON.stringify(ara.array)};
-	script.
-		var members=!{JSON.stringify(members)};
 	.container.predict
 		h1 All groups
 		br

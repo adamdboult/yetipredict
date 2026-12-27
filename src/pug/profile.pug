@@ -8,9 +8,9 @@ block predictContent
 		.row
 			.col-sm-6.col-sm-offset-3
 				.well
-					p #[strong User name]: !{user.local.username}
-					p #[strong Email]: !{user.local.email}
-					p #[strong Score]: !{user.score.toFixed(0)}
+					p #[strong User name]: #{user.local.username}
+					p #[strong Email]: #{user.local.email}
+					p #[strong Score]: #{user.score.toFixed(0)}
 					p Groups I'm involved with
 					ul
 						each i, index in user.groups
