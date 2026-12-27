@@ -3,11 +3,10 @@ import { request, report, onSubmit, userLink } from "./api.js";
 const byId = (id) => document.getElementById(id);
 const { group, prediction, user: userName } = byId("prediction").dataset;
 const key = { group, prediction };
-const state = {
-  toggleMeanBin: 1,
-  toggleOthersBin: 0,
-};
-
+let forecasts,
+  showMean = true,
+  showOthers = false;
+const answer = byId("answer");
 function comments(items) {
   const list = byId("comments");
   list.replaceChildren();
@@ -38,19 +37,14 @@ onSubmit("forecast", async ({ value }) => {
   await request("/sub", {
     ...key,
     val: Number(value),
-    answer: state.selectedAnswer,
+    answer: answer.value,
   });
   await load();
 });
 async function load() {
   const data = await request("/predictData", key);
   if (!data.answers?.length) throw new Error("Prediction unavailable.");
-  state.answers = data.answers;
-  state.headline = data.headline;
-  state.localData = data.data;
-  state.outcomes = new Map(
-    data.outcomes.map((item) => [item.answer, item.outcome]),
-  );
+  forecasts = data;
   byId("description").textContent = data.verbose;
   byId("updates").replaceChildren(
     ...(data.verboseUpdate || []).map((item) => {
@@ -63,55 +57,42 @@ async function load() {
     }),
   );
   comments(data.comment || []);
-  byId("answer").replaceChildren(
-    ...state.answers.map((answer) => new Option(answer, answer)),
-  );
-  if (state.answers.includes(state.selectedAnswer))
-    byId("answer").value = state.selectedAnswer;
+  const selected = answer.value;
+  answer.replaceChildren(...data.answers.map((name) => new Option(name, name)));
+  if (data.answers.includes(selected)) answer.value = selected;
   byId("csv").disabled = false;
   render();
 }
-function render() {
-  if (!state.answers) return;
-  state.selectedAnswer = byId("answer").value;
-  const outcome = state.outcomes.get(state.selectedAnswer);
-  const closed = outcome === 0 || outcome === 1;
-  if (byId("forecast")) byId("forecast").hidden = closed;
-  state.drawGraph();
-  byId("headline").textContent = closed
-    ? "Closed: " +
-      state.selectedAnswer +
-      " is " +
-      (outcome ? "True!" : "False!")
-    : "Chance of " +
-      state.selectedAnswer +
-      " being correct: " +
-      state.headLineShowing;
-  byId("empty").hidden = !!state.showGraph;
-  byId("png").disabled = !state.showGraph;
-  byId("mean").hidden = !state.multipleUsers;
-  if (byId("others")) byId("others").hidden = !state.multipleUsers;
-}
-byId("answer").onchange = render;
+
+answer.onchange = render;
 byId("mean").onclick = () => {
-  state.toggleMeanBin = 1 - state.toggleMeanBin;
+  showMean = !showMean;
   render();
 };
 byId("others")?.addEventListener("click", () => {
-  state.toggleOthersBin = 1 - state.toggleOthersBin;
+  showOthers = !showOthers;
   render();
 });
-byId("csv").onclick = () => state.JSONToCSVConvertor();
 byId("png").onclick = downloadGraph;
 window.addEventListener("resize", render);
-state.drawGraph = function () {
-  const answer = state.selectedAnswer;
-  const headline = state.headline[state.answers.indexOf(answer)];
-  state.headLineShowing =
+
+function render() {
+  if (!forecasts) return;
+  const selected = answer.value;
+  const outcome = forecasts.outcomes.findLast(
+    (item) => item.answer === selected,
+  )?.outcome;
+  const closed = outcome === 0 || outcome === 1;
+  if (byId("forecast")) byId("forecast").hidden = closed;
+  const headline = forecasts.headline[answer.selectedIndex];
+  const chance =
     headline >= 0 ? Number((headline * 100).toFixed(2)) + "%" : "N/A";
+  byId("headline").textContent = closed
+    ? `Closed: ${selected} is ${outcome ? "True!" : "False!"}`
+    : `Chance of ${selected} being correct: ${chance}`;
   const container = byId("forecastChart");
-  const events = state.localData
-    .filter((item) => item.answer === answer)
+  const events = forecasts.data
+    .filter((item) => item.answer === selected)
     .map((item) => ({
       name: item.name,
       time: new Date(item.date).getTime(),
@@ -119,12 +100,6 @@ state.drawGraph = function () {
     }))
     .filter((item) => Number.isFinite(item.time) && Number.isFinite(item.value))
     .sort((a, b) => a.time - b.time);
-  state.showGraph = events.length > 0;
-
-  state.multipleUsers = false;
-  container.replaceChildren();
-  if (!events.length) return;
-
   // Each user contributes their most recent probability once to the mean.
   const histories = new Map();
   const mean = [];
@@ -136,17 +111,22 @@ state.drawGraph = function () {
     history.push(point);
     mean.push({ time: point.time, value: total / histories.size });
   }
-  state.multipleUsers = histories.size > 1;
+  byId("empty").hidden = events.length > 0;
+  byId("png").disabled = !events.length;
+  byId("mean").hidden = histories.size < 2;
+  if (byId("others")) byId("others").hidden = histories.size < 2;
+  container.replaceChildren();
+  if (!events.length) return;
 
   const lines = [];
   let index = 0;
   for (const [name, points] of histories) {
     const stroke = colour(index++);
-    if (state.toggleOthersBin || name === userName || histories.size === 1) {
+    if (showOthers || name === userName || histories.size === 1) {
       lines.push({ name, points, stroke });
     }
   }
-  if (histories.size > 1 && state.toggleMeanBin)
+  if (histories.size > 1 && showMean)
     lines.push({ name: "Mean", points: mean, stroke: "#192b41", mean: true });
 
   const start = new Date(events[0].time);
@@ -163,7 +143,7 @@ state.drawGraph = function () {
     container,
     width,
     bottom + 68 + 20 * lines.length,
-    "Probability over time for " + answer,
+    "Probability over time for " + selected,
   );
   const x = scale(+start, +end, left, right);
   const y = scale(0, 1, bottom, top);
@@ -241,44 +221,23 @@ state.drawGraph = function () {
     }
   }
   legend(svg, lines, bottom + 60);
-};
+}
 
-state.JSONToCSVConvertor = function () {
-  var arrData = state.localData;
-  var i;
-  var CSV = "";
-  var row = "";
-
-  console.log("downloading this data; " + JSON.stringify(arrData));
-
-  row = '"Name","Answer","Date","Value"';
-  for (i = 0; i < arrData.length; i++) {
-    if (arrData[i].name) {
-      CSV += row + "\r\n";
-      row = "";
-      row += '"' + arrData[i].name + '",';
-      row += '"' + arrData[i].answer + '",';
-      row += '"' + arrData[i].date + '",';
-      row += '"' + arrData[i].val + '"';
-    }
-  }
-  CSV += row + "\r\n";
-
-  var fileName = "";
-  var ReportTitle = "EconYeti data";
-  fileName += ReportTitle.replace(/ /g, "_");
-
-  var uri = "data:text/csv;charset=utf-8," + encodeURIComponent(CSV);
-
-  var link = document.createElement("a");
-  link.href = uri;
-
-  link.download = fileName + ".csv";
-
-  document.body.appendChild(link);
+byId("csv").onclick = () => {
+  const rows = [["Name", "Answer", "Date", "Value"]];
+  for (const { name, answer, date, val } of forecasts.data)
+    if (name) rows.push([name, answer, date, val]);
+  const csv = rows
+    .map((row) =>
+      row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","),
+    )
+    .join("\r\n");
+  const link = document.createElement("a");
+  link.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv + "\r\n");
+  link.download = "EconYeti_data.csv";
   link.click();
-  document.body.removeChild(link);
 };
+
 function downloadGraph() {
   const svg = document.querySelector("#forecastChart svg");
   if (!svg) return;

@@ -68,7 +68,7 @@ summary { cursor: pointer; }
   .site-nav .menu { position: static; width: 100%; }
 }
 
-label, .d-block { display: block; font-weight: 550; }
+label { display: block; font-weight: 550; }
 input, textarea, select, button { font: inherit; color: inherit; }
 input:not([type=submit], [type=checkbox], [type=radio]), textarea, select {
   display: block;
