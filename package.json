@@ -1,7 +1,5 @@
 {
   "dependencies": {
-    "angular": "^1.8.3",
-    "angular-route": "^1.8.3",
     "bcrypt": "^5.1.1",
     "bootstrap": "^5.3.9",
     "connect-flash": "^0.1.1",
