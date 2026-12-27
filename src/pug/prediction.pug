@@ -1,7 +1,6 @@
 extends templates/predictHeader.pug
 
 block predictContent
-	script(src="/packages/d3/d3.js")
 	script(type="module", src="/js/prediction.js")
 	#main
 	.container-fluid#prediction(data-group=group, data-prediction=predictionProper, data-user=user ? user.local.username : '')
@@ -35,7 +34,7 @@ block predictContent
 				button(type="submit") Submit
 		else
 			a(href="/signup") Sign up to make predictions.
-		#d3Master
+		#forecastChart
 		button.btn.btn-primary#mean(hidden) Toggle Mean
 		if user
 			button.btn.btn-primary#others(hidden) Toggle Others

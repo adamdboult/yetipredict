@@ -1,3 +1,4 @@
+import { add, chart, colour, grid, legend, scale } from "./svg.js";
 import { request, report, onSubmit, userLink } from "./api.js";
 const byId = (id) => document.getElementById(id);
 const { group, prediction, user: userName } = byId("prediction").dataset;
@@ -88,8 +89,8 @@ function render() {
       state.headLineShowing;
   byId("empty").hidden = !!state.showGraph;
   byId("png").disabled = !state.showGraph;
-  byId("mean").hidden = !state.showRel;
-  if (byId("others")) byId("others").hidden = !state.showRel;
+  byId("mean").hidden = !state.multipleUsers;
+  if (byId("others")) byId("others").hidden = !state.multipleUsers;
 }
 byId("answer").onchange = render;
 byId("mean").onclick = () => {
@@ -103,377 +104,143 @@ byId("others")?.addEventListener("click", () => {
 byId("csv").onclick = () => state.JSONToCSVConvertor();
 byId("png").onclick = downloadGraph;
 window.addEventListener("resize", render);
-state.addColour = function () {
-  var i, j;
-  var colMin = 50;
-  var colMax = 200;
-  state.d3colours = [];
-  for (i = 0; i < 10; i++) {
-    var colArr = [];
-    for (j = 0; j < 3; j++) {
-      colArr.push(colMin + Math.random() * (colMax - colMin));
-    }
-    state.d3colours.push(d3.rgb(colArr[0], colArr[1], colArr[2]));
-  }
-};
-
 state.drawGraph = function () {
-  state.headLineShowing = "N/A";
+  const answer = state.selectedAnswer;
+  const headline = state.headline[state.answers.indexOf(answer)];
+  state.headLineShowing =
+    headline >= 0 ? Number((headline * 100).toFixed(2)) + "%" : "N/A";
+  const container = byId("forecastChart");
+  const events = state.localData
+    .filter((item) => item.answer === answer)
+    .map((item) => ({
+      name: item.name,
+      time: new Date(item.date).getTime(),
+      value: Number(item.val),
+    }))
+    .filter((item) => Number.isFinite(item.time) && Number.isFinite(item.value))
+    .sort((a, b) => a.time - b.time);
+  state.showGraph = events.length > 0;
 
-  var headLineLocation = state.answers.indexOf(state.selectedAnswer);
-  if (state.headline[headLineLocation] > -1) {
-    state.headLineShowing =
-      state.headline[headLineLocation].toFixed(4) * 100 + "%";
+  state.multipleUsers = false;
+  container.replaceChildren();
+  if (!events.length) return;
+
+  // Each user contributes their most recent probability once to the mean.
+  const histories = new Map();
+  const mean = [];
+  let total = 0;
+  for (const point of events) {
+    if (!histories.has(point.name)) histories.set(point.name, []);
+    const history = histories.get(point.name);
+    total += point.value - (history.at(-1)?.value ?? 0);
+    history.push(point);
+    mean.push({ time: point.time, value: total / histories.size });
   }
+  state.multipleUsers = histories.size > 1;
 
-  state.addColour();
-
-  var w = Math.min.apply(null, [
-    700,
-    document.getElementById("main").clientWidth,
-  ]);
-  var h = w * (5 / 8);
-  var objID;
-  const margin = { top: 50, right: 150, bottom: 50, left: 50 };
-  var svg;
-
-  var name;
-  var allX = [];
-  var allY = [];
-  var allForMean = [];
-
-  var entry;
-  var predictionData = Object.create(null);
-  var toAdd;
-  var toAddName;
-  var useAnswer = state.selectedAnswer;
-  var useData = state.localData;
-  var xCandidate;
-  var yCandidate;
-  var nameCandidate;
-
-  state.showGraph = 0;
-  for (entry in useData) {
-    xCandidate = new Date(useData[entry].date);
-    yCandidate = useData[entry].val;
-    nameCandidate = useData[entry].name;
-    if (useData[entry].answer === useAnswer) {
-      state.showGraph = 1;
-      toAdd = [yCandidate, xCandidate];
-      toAddName = [yCandidate, xCandidate, nameCandidate];
-      if (predictionData[useData[entry].name]) {
-        predictionData[useData[entry].name].push(toAdd);
-      } else {
-        predictionData[useData[entry].name] = [toAdd];
-      }
-      allX.push(xCandidate);
-      allY.push(yCandidate);
-      allForMean.push(toAddName);
+  const lines = [];
+  let index = 0;
+  for (const [name, points] of histories) {
+    const stroke = colour(index++);
+    if (state.toggleOthersBin || name === userName || histories.size === 1) {
+      lines.push({ name, points, stroke });
     }
   }
+  if (histories.size > 1 && state.toggleMeanBin)
+    lines.push({ name: "Mean", points: mean, stroke: "#192b41", mean: true });
 
-  if (!state.showGraph) {
-    byId("d3Master").replaceChildren();
-    state.showRel = 0;
-    return;
-  }
-  function Comparator(a, b) {
-    if (a[1] < b[1]) return -1;
-    if (a[1] > b[1]) return 1;
-    return 0;
-  }
-
-  allForMean = allForMean.sort(Comparator);
-
-  for (entry in predictionData) {
-    predictionData[entry].sort(Comparator);
-  }
-  var meanInputObject = Object.create(null);
-  var meanData = [];
-  for (entry in allForMean) {
-    meanInputObject[allForMean[entry][2]] = allForMean[entry];
-    var useDate = new Date(allForMean[entry][1]);
-    var meanTotal = 0;
-    var meanCount = 0;
-    for (var useName in meanInputObject) {
-      meanCount++;
-      meanTotal += meanInputObject[useName][0];
-    }
-    var mean = meanTotal / meanCount;
-    meanData.push([mean, useDate]);
-  }
-  console.log("mean data is; " + meanData);
-  var lowestDate = new Date(Math.min.apply(null, allX));
-  var highestDate = new Date(Math.max.apply(null, allX));
-  var dateMin = new Date(
-    lowestDate.getFullYear(),
-    lowestDate.getMonth(),
-    lowestDate.getDate(),
+  const start = new Date(events[0].time);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(events.at(-1).time);
+  end.setHours(0, 0, 0, 0);
+  end.setDate(end.getDate() + 2);
+  const width = Math.min(760, Math.max(300, container.clientWidth));
+  const left = 58,
+    right = width - 42,
+    top = 20,
+    bottom = Math.max(205, Math.round(width * 0.48));
+  const svg = chart(
+    container,
+    width,
+    bottom + 68 + 20 * lines.length,
+    "Probability over time for " + answer,
   );
-  var dateMax = new Date(
-    highestDate.getFullYear(),
-    highestDate.getMonth(),
-    highestDate.getDate() + 2,
+  const x = scale(+start, +end, left, right);
+  const y = scale(0, 1, bottom, top);
+  const days = Math.round((end - start) / 86400000);
+  const count = Math.min(days, Math.floor((right - left) / 85));
+  const dates = [];
+  for (let i = 0; i <= count; i++) {
+    const day = new Date(start);
+    day.setDate(day.getDate() + Math.round((days * i) / count));
+    dates.push([
+      x(+day),
+      day.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "2-digit",
+      }),
+    ]);
+  }
+  grid(
+    svg,
+    left,
+    top,
+    right,
+    bottom,
+    dates,
+    Array.from({ length: 6 }, (_, i) => [y(i / 5), i / 5]),
   );
-  var xDomain = [dateMin, dateMax];
-  var yDomain = [0, 1];
-
-  var xScale = d3
-    .scaleTime()
-    .domain(xDomain)
-    .range([margin.left, w - margin.right]);
-  var yScale = d3
-    .scaleLinear()
-    .domain(yDomain)
-    .range([h - margin.bottom, margin.top]);
-
-  var xAxis = d3
-    .axisBottom(xScale)
-
-    .ticks(5);
-
-  var yAxis = d3
-    .axisLeft(yScale)
-
-    .ticks(5);
-
-  var mousexVal = function (d) {
-    return xScale(new Date(d[1]));
-  };
-  var mouseyVal = function (d) {
-    return yScale(d[0]);
-  };
-
-  var line = d3
-    .line()
-    .x(function (d) {
-      return xScale(new Date(d[1]));
-    })
-    .y(function (d) {
-      return yScale(d[0]);
+  add(
+    svg,
+    "text",
+    { x: (left + right) / 2, y: bottom + 40, "text-anchor": "middle" },
+    "Date",
+  );
+  add(
+    svg,
+    "text",
+    {
+      x: -(top + bottom) / 2,
+      y: 16,
+      "text-anchor": "middle",
+      transform: "rotate(-90)",
+    },
+    "Probability",
+  );
+  for (const line of lines) {
+    const { points, stroke } = line;
+    let d = "M" + x(points[0].time) + " " + y(points[0].value);
+    for (const point of points.slice(1))
+      d += "H" + x(point.time) + "V" + y(point.value);
+    add(svg, "path", {
+      class: "line",
+      d: d + "H" + right,
+      fill: "none",
+      stroke,
+      "stroke-width": line.mean ? 3 : 1.5,
     });
-
-  var axisStyle = {
-    fill: "none",
-    stroke: "black",
-    "stroke-width": "1",
-    "shape-rendering": "crispEdges",
-    font: "12px sans-serif",
-  };
-  objID = "d3Master";
-
-  document.getElementById(objID).innerHTML = "";
-
-  svg = d3
-    .select("#" + objID)
-    .append("svg")
-    .attr("width", w)
-    .attr("height", h);
-  svg.append("rect").attr("width", w).attr("height", h).attr("fill", "white");
-
-  function make_x_axis() {
-    return d3
-      .axisBottom(xScale)
-
-      .ticks(5);
-  }
-
-  function make_y_axis() {
-    return d3
-      .axisLeft(yScale)
-
-      .ticks(5);
-  }
-
-  var gridPathStyle = { "stroke-width": "0", fill: "none", opacity: "1" };
-
-  var gridTickStyle = { stroke: "lightgrey", opacity: "1" };
-
-  var xGridAppend = svg
-    .append("g")
-    .attr("class", "grid")
-    .attr("transform", "translate(0," + (h - margin.bottom) + ")")
-
-    .call(
-      make_x_axis()
-        .tickSize(-h + (margin.bottom + margin.top))
-        .tickFormat(""),
-    );
-
-  xGridAppend.selectAll(".grid path").call(applyStyles, gridPathStyle);
-  xGridAppend.selectAll(".grid .tick").attr("stroke", "0").attr("opacity", "1");
-
-  var yGridAppend = svg
-    .append("g")
-    .attr("class", "grid")
-    .attr("transform", "translate(" + margin.left + ",0)")
-    .call(
-      make_y_axis()
-        .tickSize(-w + (margin.left + margin.right))
-        .tickFormat(""),
-    );
-
-  yGridAppend.selectAll(".grid path").call(applyStyles, gridPathStyle);
-  yGridAppend.selectAll(".grid .tick").call(applyStyles, gridTickStyle);
-
-  var xAxisAppend = svg
-    .append("g")
-    .attr("class", "x axis")
-    .attr("transform", "translate(" + 0 + "," + (h - margin.bottom) + ")")
-    .call(xAxis);
-  var yAxisAppend = svg
-    .append("g")
-    .attr("class", "y axis")
-    .attr("transform", "translate(" + margin.left + ",0)")
-    .call(yAxis);
-  xAxisAppend.selectAll(".axis line, .axis path").call(applyStyles, axisStyle);
-  yAxisAppend.selectAll(".axis line, .axis path").call(applyStyles, axisStyle);
-  var nameCount = 0;
-  var dataSortCallback = function (a, b) {
-    return new Date(a[1]) - new Date(b[1]);
-  };
-  var labelStyle = { font: "12px sans-serif" };
-  svg
-    .append("svg:text")
-    .attr("class", "x label")
-    .attr("x", w / 2)
-    .attr("y", h - margin.bottom + margin.top - 10)
-    .text("Date")
-    .attr("text-anchor", "middle")
-    .call(applyStyles, labelStyle);
-
-  svg
-    .append("text")
-    .attr("class", "y label")
-    .attr("text-anchor", "middle")
-    .attr("x", -(h - margin.bottom + margin.top) / 2)
-    .attr("dy", 10)
-    .attr("transform", "rotate(-90)")
-    .attr("text-anchor", "middle")
-    .text("Probability")
-    .call(applyStyles, labelStyle);
-
-  var data, loopLength, j, toPush;
-
-  var textX;
-  var textY;
-  var iVoted = 0;
-  var acceptVoter;
-
-  for (name in predictionData) {
-    if (userName) {
-      if (userName === name) {
-        iVoted = 1;
-      }
+    for (const point of points) {
+      const dot = add(svg, "circle", {
+        cx: x(point.time),
+        cy: y(point.value),
+        r: 2.5,
+        fill: stroke,
+      });
+      add(
+        dot,
+        "title",
+        {},
+        line.name +
+          " · " +
+          new Date(point.time).toLocaleString("en-GB") +
+          " · " +
+          Number((point.value * 100).toFixed(2)) +
+          "%",
+      );
     }
-    acceptVoter = false;
-
-    if (state.toggleOthersBin === 1) {
-      acceptVoter = true;
-    } else if (userName) {
-      if (name === userName) {
-        acceptVoter = true;
-      }
-    } else if (Object.keys(predictionData).length === 1) {
-      acceptVoter = true;
-    }
-
-    if (acceptVoter) {
-      data = JSON.parse(JSON.stringify(predictionData[name]));
-      data.sort(dataSortCallback);
-      loopLength = data.length;
-      data.push([data[data.length - 1][0], dateMax]);
-      for (j = 0; j < loopLength; j++) {
-        if (j > 0) {
-          toPush = [
-            data[j - 1][0],
-            new Date(new Date(data[j][1]).getTime() - 1),
-          ];
-          data.push(toPush);
-        }
-      }
-      data.sort(dataSortCallback);
-
-      svg
-        .append("path")
-        .datum(data)
-        .attr("class", "line")
-        .attr("d", line)
-        .attr("fill", "none")
-        .attr("stroke", state.d3colours[nameCount])
-        .attr("stroke-width", 1.5); //;
-
-      textX = new Date(data[data.length - 1][1]);
-      textY = data[data.length - 1][0];
-      svg
-        .append("text")
-        .attr("class", "x label")
-        .attr("x", xScale(textX))
-        .attr("y", yScale(textY))
-        .attr("font", "12px sans-serif")
-        .text(name);
-
-      svg
-        .selectAll(null)
-        .data(data)
-        .enter()
-        .append("circle")
-        .attr("cx", mousexVal)
-        .attr("cy", mouseyVal)
-        .attr("r", 1);
-    }
-    nameCount = nameCount + 1;
   }
-
-  state.showRel = 0;
-  state.showMean = 1;
-
-  var requiredUsers;
-  requiredUsers = iVoted;
-
-  if (nameCount > requiredUsers) {
-    state.showRel = 1;
-    if (state.toggleMeanBin === 0) {
-      state.showMean = 0;
-    } else if (Object.keys(predictionData).length === 1) {
-      state.showMean = 0;
-    }
-  } else {
-    state.showMean = 0;
-  }
-  if (state.showMean === 1) {
-    data = JSON.parse(JSON.stringify(meanData));
-    data.sort(dataSortCallback);
-    loopLength = data.length;
-    data.push([data[data.length - 1][0], dateMax]);
-    for (j = 0; j < loopLength; j++) {
-      if (j > 0) {
-        toPush = [data[j - 1][0], new Date(new Date(data[j][1]).getTime() - 1)];
-        data.push(toPush);
-      }
-    }
-    data.sort(dataSortCallback);
-
-    svg
-      .append("path")
-      .datum(data)
-      .attr("class", "line")
-      .attr("d", line)
-      .attr("fill", "none")
-      .attr("stroke", "black")
-      .attr("stroke-width", "3");
-
-    textX = new Date(data[data.length - 1][1]);
-    textY = data[data.length - 1][0];
-    svg
-      .selectAll(null)
-      .data(data)
-      .enter()
-      .append("circle")
-      .attr("cx", mousexVal)
-      .attr("cy", mouseyVal)
-      .attr("r", 1);
-  }
+  legend(svg, lines, bottom + 60);
 };
 
 state.JSONToCSVConvertor = function () {
@@ -513,7 +280,7 @@ state.JSONToCSVConvertor = function () {
   document.body.removeChild(link);
 };
 function downloadGraph() {
-  const svg = document.querySelector("#d3Master svg");
+  const svg = document.querySelector("#forecastChart svg");
   if (!svg) return;
   const image = new Image();
   image.onload = () => {
@@ -532,8 +299,3 @@ function downloadGraph() {
 }
 
 load().catch(report);
-
-function applyStyles(selection, styles) {
-  for (const [name, value] of Object.entries(styles))
-    selection.style(name, value);
-}

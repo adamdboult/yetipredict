@@ -63,8 +63,6 @@ favicon:
 
 packages:
 	cp src/site.css public/site.css
-	mkdir ./public/packages/
-	cp -R ./node_modules/d3/dist/. ./public/packages/d3
 
 scripts:
 	mkdir ./public/js/

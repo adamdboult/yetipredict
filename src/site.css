@@ -108,8 +108,8 @@ button:disabled { opacity: .55; cursor: default; }
 .text-center { text-align: center; }
 .DocList { display: flex; flex-wrap: wrap; }
 #feedback { color: #ab2835; }
-#d3Master { overflow-x: auto; }
-#d3Master svg { display: block; }
+#forecastChart { overflow-x: auto; }
+#forecastChart svg { display: block; }
 #comments article { border-top: 1px solid var(--line); padding: 1rem 0; }
 #comments .text { white-space: pre-wrap; }
 @media (min-width: 48rem) {
