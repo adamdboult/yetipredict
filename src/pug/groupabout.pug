@@ -1,22 +1,10 @@
 extends templates/predictHeader.pug
 block predictContent
-	script(src="/js/groupabout.js")
-	script.
-		var localData = !{JSON.stringify(group)};
-	//script.
-	//	var verbose = !{JSON.stringify(verbose)};
-	script.
-		var localArra = !{JSON.stringify(ara.array)};
-	script.
-		var members=!{JSON.stringify(members)};
-	script.
-		var admins=!{JSON.stringify(admins)};
-	script.
-		var group=!{JSON.stringify(group)};
-	.container.predict(ng-app="myApp", ng-controller="mainController")
+	script(type="module", src="/js/groupabout.js")
+	.container.predict#group(data-group=group)
 		.col-sm-6.mygrid-wrapper-div.col-sm-offset-3
 			h1.text-center=groupProper
-			p {{feedback}}
+			p#feedback(role="alert")
 			if (group==='Personal')
 				i.fa.fa-lock
 				span Predictions you make here can only be seen by you!
@@ -27,17 +15,13 @@ block predictContent
 				i.fa.fa-user-friends
 				span Predictions here are private to members of this group
 				if(adminAccess===true)
-					form
+					form#addMember
 						div.form-group
-							label Provide a name to add to the members of this group 
-							input.form-control(type="text", name="group", ng-model="memberToAdd")
-						//.form-horizontal
-						//	label.control-label.col-sm-4 Provide a name to add to the members of this group 
-						//	input.form-control(type="text" name="group" ng-model="memberToAdd")
-						button.btn.btn-success.btn-lg(ng-click="updateMembers()") Submit
-						//input(type="submit" ng-click="updateMembers()" value="Submit")
+							label Provide a name to add to the members of this group
+							input.form-control(type="text", name="user", required)
+						button.btn.btn-success.btn-lg(type="submit") Submit
 			br
-			p !{verbose}
+			p=verbose
 			h4 Admins:
 			each admin in admins
 				a(href="/users/"+admin)=admin
@@ -46,8 +30,8 @@ block predictContent
 			each member in members
 				a(href="/users/"+member)=member
 				if(adminAccess===true)
-					button.btn.btn-xs.btn-danger(ng-click="deleteMember('"+member+"')" ng-confirm-click="Are you sure you want to remove this member?") Remove from group
+					button.btn.btn-xs.btn-danger(data-member=member) Remove from group
 				br
 			br
 			if(adminAccess===true)
-				button.btn.btn-danger(type="submit", ng-click="deleteGroup()" ng-confirm-click="Are you sure you want to delete the group?") Delete group
+				button.btn.btn-danger#deleteGroup Delete group

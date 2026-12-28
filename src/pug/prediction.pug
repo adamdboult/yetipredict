@@ -1,119 +1,60 @@
 extends templates/predictHeader.pug
 
 block predictContent
-	script.
-		var localData = !{JSON.stringify(group)};
-	script.
-		var verbose = !{JSON.stringify(verbose)};
-	script.
-		var localArra = !{JSON.stringify(ara.array)};
-	script.
-		var members=!{JSON.stringify(members)};
-	script.
-		var admins=!{JSON.stringify(admins)};
-	script.
-		var prediction=!{JSON.stringify(prediction)};
-	script.
-		var predictionProper=!{JSON.stringify(predictionProper)};
-	if (user)
-		script.
-			var myName=!{JSON.stringify(user.local.username)}
-	else
-		script.
-			var myName=false;
-	script(src="/js/prediction.js")
+	script(type="module", src="/js/prediction.js")
 	#main
-		#canvasHold
-	.container-fluid(ng-app="myApp", ng-controller="mainController")
+	.container-fluid#prediction(data-group=group, data-prediction=predictionProper, data-user=user ? user.local.username : '')
 		h2
 			a(href="/group/"+groupLower)=group
-		.row-fluid
-			//.col-md-1
-			//	if (user)
-			//		div(ng-show="upvoteToggle")
-			//			a.glyphicon.glyphicon-arrow-up(href="" ng-click="removevote()" style="color:green; font-size:25px; text-decoration: none")
-			//		div(ng-hide="upvoteToggle")
-			//			a.glyphicon.glyphicon-arrow-up(href="" ng-click="upvote()" style="color:grey; font-size:25px; text-decoration: none")
-			//			p.text-center {{score}}
-			//		div(ng-show="downvoteToggle")
-			//			a.glyphicon.glyphicon-arrow-down(href="" ng-click="removevote()" style="color:red; font-size:25px; text-decoration: none")
-			//		div(ng-hide="downvoteToggle")
-			//			a.glyphicon.glyphicon-arrow-down(href="" ng-click="downvote()" style="color:grey; font-size:25px; text-decoration: none")
-			////	else
-			//		a.glyphicon.glyphicon-arrow-up(href="/signup" style="color:grey; font-size:25px; text-decoration: none")
-			//		p {{score}}
-			//		a.glyphicon.glyphicon-arrow-down(href="/signup" style="color:grey; font-size:25px; text-decoration: none")
-			//.col-md-11
-			h1=predictionProper+"?"
-		form
-			div.form-horizontal
-				label.control-label Select an answer 
-				select(ng-model="selectedAnswer", ng-options="answer for answer in answers", ng-change="preDraw()")
-			h2(ng-show="outcome==''") Chance of {{selectedAnswer}} being correct: {{headLineShowing}}
-			h2(ng-hide="outcome==''") Closed: {{selectedAnswer}} is {{outcome}}
-		br
-		p #[strong Description]: {{verbose}}
-		div(ng-repeat="verbUp in verboseUpdate")
-			p #[strong Update]: {{verbUp.text}}
-			p #[strong Date]: {{key.date}}
+		h1=predictionProper+"?"
+		p#feedback(role="alert")
+		label(for="answer") Select an answer
+		select#answer
+		h2#headline
+		p #[strong Description]: #[span#description]
+		#updates
 		if (group==='Personal')
-			span #[strong Visibility]: 
+			span #[strong Visibility]:
 			i.fa.fa-lock
 			span Predictions you make here can only be seen by you!
 		else if (open===true)
-			span #[strong Visibility]: 
+			span #[strong Visibility]:
 			i.fa.fa-cloud
 			span Public
 		else
-			span #[strong Visibility]: 
+			span #[strong Visibility]:
 			i.fa.fa-user-friends
 			span Private
 		br
-		div(ng-hide="showGraph")
-			p No predictions made yet, be the first!
-		//#d3Master
-		if (user)
-			div(ng-show="allowPreds")
-				//form.form-horizontal(ng-submit="update(localPrediction)" ng-controller="mainController")
-				form.form-horizontal(ng-submit="update(localPrediction)")
-					label.control-label.col-sm-4 How likely is this, between 0 and 1?
-					input(type="number", step="any", name="value", min="0", max="1", ng-model="localPrediction.val")
-					input(type="submit", id="submit", value="Submit")
-					//input(type="submit" ng-click="update(localPrediction)" value="Submit")
-					span(ng-show="valueError") Error
+		p#empty(hidden) No predictions made yet, be the first!
+		if user
+			form#forecast(hidden)
+				label How likely is this, between 0 and 1?
+					input(type="number", step="any", name="value", min="0", max="1", required)
+				button(type="submit") Submit
 		else
 			a(href="/signup") Sign up to make predictions.
-			br
-		#d3Master(ng-show="showGraph")
-		if (user)
-			button.btn.btn-primary.btn-xs(ng-show="showRel", ng-click="toggleMean()")
-				| Toggle Mean
-			button.btn.btn-primary.btn-xs(ng-show="showRel", ng-click="toggleOthers()")
-				| Toggle Others
-		else
-			button.btn.btn-primary.btn-xs(ng-show="showRel", ng-click="toggleMean()")
-				| Toggle Mean
+		#forecastChart
+		button.btn.btn-primary#mean(hidden) Toggle Mean
+		if user
+			button.btn.btn-primary#others(hidden) Toggle Others
 		br
 		a(href="/group/"+groupLower+"/"+prediction+"/about") Prediction settings
 		br
-		button.btn.btn-primary(ng-click="JSONToCSVConvertor()")
-			|Download Data
-		button.btn.btn-info(ng-click="saveSVG()")
-			|Download Graph
-		if (user)
-			form
-				div.form-group
-					label Comment
-					textarea.form-control(rows="3", ng-model="commentInput")
-				button.btn.btn-warning.btn-xs(ng-click="sendComment()") Submit comment
-			p {{feedback}}
+		button.btn.btn-primary#csv(disabled) Download Data
+		button.btn.btn-info#png(disabled) Download Graph
+		if user
+			form#comment
+				label Comment
+				textarea.form-control(rows="3", name="comment", required)
+				button.btn.btn-warning Submit comment
 		h4 Comments
-		div(ng-repeat="key in comments")
-			p
-				a(ng-href="/users/{{key.name}}") {{key.name}}
-				span : 
-				span {{key.date}}
-			p {{key.text}}
-			if(adminAccess===true)
-				button.btn-warning.btn-xs(ng-click="deleteComment(key._id)") Delete comment
-
+		#comments
+		template#commentRow
+			article
+				p
+					span.author
+					span.date
+				p.text
+				if adminAccess===true
+					button.btn.btn-warning Delete comment

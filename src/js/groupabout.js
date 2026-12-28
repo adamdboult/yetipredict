@@ -1,64 +1,22 @@
-var myApp = angular.module("myApp", []);
-
-myApp.directive("ngConfirmClick", [
-  function () {
-    return {
-      link: function (scope, element, attr) {
-        var msg = attr.ngConfirmClick || "Are you sure?";
-        var clickAction = attr.confirmedClick;
-        element.bind("click", function (event) {
-          if (window.confirm(msg)) {
-            scope.$eval(clickAction);
-          }
-        });
-      },
-    };
-  },
-]);
-
-myApp.controller("mainController", [
-  "$rootScope",
-  "$scope",
-  "$http",
-  "$window",
-  function ($rootScope, $scope, $http, $window) {
-    console.log("USING THE RIGHT ONE");
-    $scope.updateMembers = function () {
-      var toSend = { group: group, user: $scope.memberToAdd };
-      $http
-        .get("/updateMembers/" + encodeURIComponent(JSON.stringify(toSend)))
-        .then(function (inc) {
-          var inc = response.data;
-          if (inc.success) {
-            console.log("reload");
-            location.reload();
-          } else {
-            $scope.feedback = inc.message;
-          }
-        });
-    };
-
-    $scope.deleteMember = function (member) {
-      console.log("removing: " + member);
-      var toRemoveObject = {};
-      toRemoveObject.user = member;
-      toRemoveObject.group = group;
-      var toRemove = JSON.stringify(toRemoveObject);
-      $http.get("/removeMember/" + toRemove).then(function (response) {
-        location.reload();
-      });
-    };
-
-    $scope.deleteGroup = function () {
-      console.log("deleting");
-      var toDeleteObject = {};
-      toDeleteObject.group = group;
-      var toDelete = encodeURIComponent(JSON.stringify(toDeleteObject));
-      $http.get("/deleteGroup/" + toDelete).then(function (response) {
-        var inc = response.data;
-        $window.location.href = "/predict";
-        console.log("resonse is: " + JSON.stringify(inc));
-      });
-    };
-  },
-]);
+import { request, onSubmit, report } from "./api.js";
+const { group } = document.getElementById("group").dataset;
+async function changeMember(route, user) {
+  const result = await request(route, { group, user });
+  if (!result.success) throw new Error("Could not change membership.");
+  location.reload();
+}
+onSubmit("addMember", ({ user }) =>
+  changeMember("/updateMembers", user.trim()),
+);
+for (const button of document.querySelectorAll("[data-member]")) {
+  button.onclick = () => {
+    if (confirm("Remove this member?"))
+      changeMember("/removeMember", button.dataset.member).catch(report);
+  };
+}
+document.getElementById("deleteGroup")?.addEventListener("click", () => {
+  if (confirm("Delete this group?"))
+    request("/deleteGroup", { group })
+      .then(() => location.assign("/predict"))
+      .catch(report);
+});
